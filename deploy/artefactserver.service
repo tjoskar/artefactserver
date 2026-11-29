@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 ExecStart=%h/.local/bin/artefactserver
-Environment=ARTIFACTS_ADDR=192.168.1.130:8088
+Environment=ARTIFACTS_ADDR=:8088
 Environment=ARTIFACTS_DIR=%h/artifacts
 Restart=always
 RestartSec=5

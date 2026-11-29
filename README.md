@@ -26,7 +26,7 @@ Konfiguration (flaggor eller miljövariabler):
 | `-addr` | `ARTIFACTS_ADDR` | `127.0.0.1:8088` |
 | `-dir` | `ARTIFACTS_DIR` | `~/artifacts` |
 
-Unit-filen i `deploy/` lyssnar på `192.168.1.130:8088` och begränsar minnet till 64 MB. I drift använder den ungefär 3–10 MB.
+Unit-filen i `deploy/` lyssnar på `:8088` (LAN och Tailscale) och begränsar minnet till 64 MB. I drift använder den ungefär 3–10 MB.
 
 ## Vägar
 

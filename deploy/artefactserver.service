@@ -1,5 +1,5 @@
 [Unit]
-Description=artefactserver: visar agenters filer i ~/artifacts
+Description=artefactserver: browse files AI agents save in ~/artifacts
 After=network-online.target
 
 [Service]

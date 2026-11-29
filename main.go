@@ -1,5 +1,5 @@
-// artefactserver visar filer som AI-agenter sparar i en katalog (standard ~/artifacts)
-// i webbläsaren. Skrivskyddad: servern läser bara katalogen.
+// artefactserver shows files that AI agents save in a directory (default ~/artifacts)
+// in the browser. Read-only: the server only ever reads the directory.
 package main
 
 import (
@@ -28,7 +28,7 @@ var webFS embed.FS
 
 type entry struct {
 	Project string    `json:"project"`
-	Path    string    `json:"path"` // relativ till roten, med projektet först
+	Path    string    `json:"path"` // relative to the root, project first
 	Name    string    `json:"name"`
 	Size    int64     `json:"size"`
 	ModTime time.Time `json:"mtime"`
@@ -69,8 +69,8 @@ type server struct {
 	dir  string
 }
 
-// list går igenom hela katalogen. Dolda filer och kataloger hoppas över.
-// Filer direkt i roten hamnar i projektet "_" (utom README.md, som är till agenterna).
+// list walks the whole directory, skipping hidden files and directories.
+// Files directly in the root go into project "_" (except README.md, which is for agents).
 func (s *server) list() ([]entry, error) {
 	var out []entry
 	err := fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
@@ -78,7 +78,7 @@ func (s *server) list() ([]entry, error) {
 			if p == "." {
 				return err
 			}
-			return nil // oläsbar del: hoppa över
+			return nil // unreadable entry: skip
 		}
 		if p != "." && strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {
@@ -121,7 +121,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(files)
 }
 
-// handleFile serverar en fil. os.Root hindrar att sökvägen tar sig ut ur katalogen.
+// handleFile serves one file. os.Root keeps the path from escaping the directory.
 func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	p := r.PathValue("path")
 	if p == "" || strings.Contains("/"+p+"/", "/.") {
@@ -146,18 +146,18 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	// Filerna är skrivna av agenter och får aldrig köra kod på visarens origin.
-	// (Inte på PDF: Chromes PDF-visare vägrar rendera i en sandlåda.)
+	// The files are written by agents and must never run code on the viewer's origin.
+	// (Not applied to PDF: Chrome's PDF viewer refuses to render in a sandbox.)
 	switch {
 	case strings.Contains(ct, "html"):
-		// Mockups får köra skript och hämta CDN-resurser, men i en egen, opak origin
-		// (ingen allow-same-origin), så de kan inte läsa något från visaren.
+		// Mockups may run scripts and load CDN resources, but in their own opaque origin
+		// (no allow-same-origin), so they cannot read anything from the viewer.
 		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals")
 	case strings.Contains(ct, "svg") || strings.Contains(ct, "xml"):
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
 	}
-	// En sandlådad HTML-sida har origin "null" och behöver CORS för att ladda
-	// t.ex. sina egna ES-moduler från samma katalog. Bara för "null", aldrig "*".
+	// A sandboxed HTML page has origin "null" and needs CORS to load e.g. its own
+	// ES modules from the same directory. Only for "null", never "*".
 	if r.Header.Get("Origin") == "null" {
 		w.Header().Set("Access-Control-Allow-Origin", "null")
 	}
@@ -169,7 +169,7 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, path.Base(p), info.ModTime(), f)
 }
 
-// fingerprint ändras när någon fil läggs till, tas bort eller skrivs om.
+// fingerprint changes when any file is added, removed or rewritten.
 func (s *server) fingerprint() string {
 	files, _ := s.list()
 	h := sha1.New()
@@ -179,7 +179,7 @@ func (s *server) fingerprint() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// watcher pollar katalogen bara när någon webbläsare lyssnar på /events.
+// watcher polls the directory only while some browser is listening on /events.
 type watcher struct {
 	s       *server
 	mu      sync.Mutex
@@ -236,7 +236,7 @@ func (wt *watcher) loop() {
 func (wt *watcher) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming stöds inte", http.StatusInternalServerError)
+		http.Error(w, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -263,8 +263,8 @@ func (wt *watcher) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	home, _ := os.UserHomeDir()
-	addr := flag.String("addr", envOr("ARTIFACTS_ADDR", "127.0.0.1:8088"), "adress att lyssna på")
-	dir := flag.String("dir", envOr("ARTIFACTS_DIR", filepath.Join(home, "artifacts")), "katalog att visa")
+	addr := flag.String("addr", envOr("ARTIFACTS_ADDR", "127.0.0.1:8088"), "address to listen on")
+	dir := flag.String("dir", envOr("ARTIFACTS_DIR", filepath.Join(home, "artifacts")), "directory to serve")
 	flag.Parse()
 
 	if err := os.MkdirAll(*dir, 0o755); err != nil {
@@ -298,7 +298,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	log.Printf("artefactserver: visar %s på http://%s", *dir, *addr)
+	log.Printf("artefactserver: serving %s on http://%s", *dir, *addr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

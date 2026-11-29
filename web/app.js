@@ -1,12 +1,12 @@
-// Visaren: lista (/) och en fil (/view/<projekt>/<fil>). Ingen byggkedja.
+// The viewer: list (/) and a single file (/view/<project>/<file>). No build step.
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
 
 let files = [];
 let filter = new URLSearchParams(location.search).get('p') || '';
-let dispose = null; // städar upp aktuell visning (t.ex. 3D-scenen)
-let shownKey = '';  // path + mtime för filen som visas, för att se om den ändrats
+let dispose = null; // cleans up the current view (e.g. the 3D scene)
+let shownKey = '';  // path + mtime of the shown file, to tell whether it changed
 
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const fileURL = (p) => '/files/' + enc(p);
@@ -37,13 +37,13 @@ function size(n) {
   return n.toFixed(n < 10 ? 1 : 0) + ' ' + u[i];
 }
 
-const rtf = new Intl.RelativeTimeFormat('sv', { numeric: 'auto' });
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 function ago(iso) {
   const s = (new Date(iso) - Date.now()) / 1000;
   const steps = [[60, 'second'], [3600, 'minute', 60], [86400, 'hour', 3600], [604800, 'day', 86400]];
-  if (-s < 60) return 'nyss';
+  if (-s < 60) return 'just now';
   for (const [lim, unit, div] of steps.slice(1)) if (-s < lim) return rtf.format(Math.round(s / div), unit);
-  return new Date(iso).toLocaleDateString('sv-SE');
+  return new Date(iso).toLocaleDateString();
 }
 
 async function load() {
@@ -84,7 +84,7 @@ function render() {
 
 function renderList() {
   cleanup();
-  document.title = 'Artefakter';
+  document.title = 'Artifacts';
   const counts = new Map();
   for (const f of files) counts.set(f.project, (counts.get(f.project) || 0) + 1);
   const projects = [...counts.keys()];
@@ -99,13 +99,13 @@ function renderList() {
 
   const chips = projects.length > 1 ? el('div', { class: 'chips' },
     el('button', { class: 'chip', 'aria-pressed': String(!filter), onclick: () => setFilter('') },
-      'Alla', el('span', { class: 'n' }, String(files.length))),
+      'All', el('span', { class: 'n' }, String(files.length))),
     projects.map((p) => el('button', { class: 'chip', 'aria-pressed': String(filter === p), onclick: () => setFilter(p) },
-      p === '_' ? '(utan projekt)' : p, el('span', { class: 'n' }, String(counts.get(p)))))
+      p === '_' ? '(no project)' : p, el('span', { class: 'n' }, String(counts.get(p)))))
   ) : null;
 
   const body = shown.length ? el('div', { class: 'grid' }, shown.map(card)) : el('div', { class: 'empty' },
-    'Inga filer än.', el('br'), 'Agenter sparar i ', el('code', {}, '~/artifacts/<projekt>/'), '.');
+    'No files yet.', el('br'), 'Agents save to ', el('code', {}, '~/artifacts/<project>/'), '.');
 
   app.replaceChildren(el('div', { class: 'wrap' }, chips, body));
 }
@@ -127,12 +127,12 @@ function card(f) {
 function renderView(p) {
   const f = files.find((x) => x.path === p);
   const key = f ? f.path + '@' + f.mtime : p + '@missing';
-  if (key === shownKey) return; // inget har ändrats
+  if (key === shownKey) return; // nothing changed
   cleanup();
   shownKey = key;
-  document.title = (f ? f.name : p) + ' · Artefakter';
+  document.title = (f ? f.name : p) + ' · Artifacts';
 
-  // Föregående/nästa inom samma projekt, i samma ordning som listan.
+  // Previous/next within the same project, in list order.
   const sib = f ? files.filter((x) => x.project === f.project) : [];
   const i = sib.findIndex((x) => x.path === p);
   const prev = i > 0 ? sib[i - 1] : null;
@@ -143,12 +143,12 @@ function renderView(p) {
     el('a', { class: 'btn', href: back, 'data-nav': true }, '←'),
     el('div', { class: 'vtitle' },
       el('div', { class: 'name' }, f ? f.name : p),
-      el('div', { class: 'sub' }, f ? [f.project === '_' ? null : f.project, ago(f.mtime), size(f.size)].filter(Boolean).join(' · ') : 'Filen finns inte (längre).')),
+      el('div', { class: 'sub' }, f ? [f.project === '_' ? null : f.project, ago(f.mtime), size(f.size)].filter(Boolean).join(' · ') : 'This file does not exist (any more).')),
     related(f),
-    el('a', { class: 'btn', href: prev ? viewURL(prev.path) : '#', 'data-nav': true, disabled: !prev, title: 'Nyare' }, '‹'),
-    el('a', { class: 'btn', href: next ? viewURL(next.path) : '#', 'data-nav': true, disabled: !next, title: 'Äldre' }, '›'),
-    f ? el('a', { class: 'btn', href: fileURL(p), target: '_blank', rel: 'noopener' }, 'Öppna') : null,
-    f ? el('a', { class: 'btn primary', href: fileURL(p) + '?download' }, 'Ladda ner') : null);
+    el('a', { class: 'btn', href: prev ? viewURL(prev.path) : '#', 'data-nav': true, disabled: !prev, title: 'Newer' }, '‹'),
+    el('a', { class: 'btn', href: next ? viewURL(next.path) : '#', 'data-nav': true, disabled: !next, title: 'Older' }, '›'),
+    f ? el('a', { class: 'btn', href: fileURL(p), target: '_blank', rel: 'noopener' }, 'Open') : null,
+    f ? el('a', { class: 'btn primary', href: fileURL(p) + '?download' }, 'Download') : null);
 
   const body = el('div', { class: 'vbody' });
   app.replaceChildren(el('div', { class: 'viewer' }, bar, body));
@@ -165,7 +165,7 @@ function renderView(p) {
   dispose = () => { document.removeEventListener('keydown', onKey); inner && inner(); };
 }
 
-// Filer bredvid med samma namn men annan ändelse, t.ex. hållare.scad ↔ hållare.stl ↔ hållare.png.
+// Sibling files with the same name but another extension, e.g. holder.scad ↔ holder.stl ↔ holder.png.
 function related(f) {
   if (!f) return null;
   const stem = (p) => p.replace(/\.[^./]+$/, '');
@@ -182,7 +182,7 @@ function htmlView(f, url) {
   const page = el('div', { class: 'page' }, frame);
   const src = el('pre', { class: 'text', hidden: true });
   let loaded = false;
-  const modes = { Sida: 'page', Mobil: 'mobile', Källa: 'source' };
+  const modes = { Page: 'page', Mobile: 'mobile', Source: 'source' };
   const seg = el('div', { class: 'seg' });
   const set = (m) => {
     for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.m === m));
@@ -191,7 +191,7 @@ function htmlView(f, url) {
     src.hidden = m !== 'source';
     if (m === 'source' && !loaded) {
       loaded = true;
-      src.textContent = 'Laddar…';
+      src.textContent = 'Loading…';
       fetch(url).then((r) => r.text()).then((t) => { src.textContent = t; });
     }
   };
@@ -220,7 +220,7 @@ function show(f, body) {
       import('./model.js')
         .then((m) => m.showModel(box, url, ext))
         .then((d) => { if (alive) inner = d; else d(); })
-        .catch((err) => box.replaceChildren(el('div', { class: 'msg' }, 'Kunde inte visa modellen: ' + err.message)));
+        .catch((err) => box.replaceChildren(el('div', { class: 'msg' }, 'Could not show the model: ' + err.message)));
       return;
     }
     case 'html':
@@ -237,16 +237,16 @@ function show(f, body) {
       return;
     case 'text': {
       if (f.size > 2 * 1024 * 1024) {
-        body.append(el('div', { class: 'msg' }, 'Filen är för stor för att visas (' + size(f.size) + '). Ladda ner den istället.'));
+        body.append(el('div', { class: 'msg' }, 'This file is too large to show (' + size(f.size) + '). Download it instead.'));
         return;
       }
-      const pre = el('pre', { class: 'text' }, 'Laddar…');
+      const pre = el('pre', { class: 'text' }, 'Loading…');
       body.append(pre);
       fetch(url).then((r) => r.text()).then((t) => { pre.textContent = t; });
       return;
     }
     default:
-      body.append(el('div', { class: 'msg' }, 'Den här filtypen kan inte visas här (.' + (ext || '?') + ').', el('br'), 'Använd Ladda ner.'));
+      body.append(el('div', { class: 'msg' }, 'This file type cannot be shown here (.' + (ext || '?') + ').', el('br'), 'Use Download.'));
   }
 }
 
@@ -255,11 +255,11 @@ function show(f, body) {
 function connect() {
   const es = new EventSource('/events');
   es.onopen = () => live.classList.add('on');
-  es.onerror = () => live.classList.remove('on'); // EventSource återansluter själv
+  es.onerror = () => live.classList.remove('on'); // EventSource reconnects on its own
   es.addEventListener('change', async () => {
     await load();
     if (currentPath() == null) renderList();
-    else render(); // renderView ritar bara om filen ändrats
+    else render(); // renderView only redraws if the file changed
   });
 }
 

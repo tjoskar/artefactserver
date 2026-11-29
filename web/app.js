@@ -144,7 +144,8 @@ function renderView(p) {
     el('div', { class: 'vtitle' },
       el('div', { class: 'name' }, f ? f.name : p),
       el('div', { class: 'sub' }, f ? [f.project === '_' ? null : f.project, ago(f.mtime), size(f.size)].filter(Boolean).join(' · ') : 'Filen finns inte (längre).')),
-    el('a', { class: 'btn' + (prev ? '' : ''), href: prev ? viewURL(prev.path) : '#', 'data-nav': true, disabled: !prev, title: 'Nyare' }, '‹'),
+    related(f),
+    el('a', { class: 'btn', href: prev ? viewURL(prev.path) : '#', 'data-nav': true, disabled: !prev, title: 'Nyare' }, '‹'),
     el('a', { class: 'btn', href: next ? viewURL(next.path) : '#', 'data-nav': true, disabled: !next, title: 'Äldre' }, '›'),
     f ? el('a', { class: 'btn', href: fileURL(p), target: '_blank', rel: 'noopener' }, 'Öppna') : null,
     f ? el('a', { class: 'btn primary', href: fileURL(p) + '?download' }, 'Ladda ner') : null);
@@ -162,6 +163,43 @@ function renderView(p) {
   document.addEventListener('keydown', onKey);
   const inner = dispose;
   dispose = () => { document.removeEventListener('keydown', onKey); inner && inner(); };
+}
+
+// Filer bredvid med samma namn men annan ändelse, t.ex. hållare.scad ↔ hållare.stl ↔ hållare.png.
+function related(f) {
+  if (!f) return null;
+  const stem = (p) => p.replace(/\.[^./]+$/, '');
+  const same = files.filter((x) => stem(x.path) === stem(f.path));
+  if (same.length < 2) return null;
+  same.sort((a, b) => extOf(a.name).localeCompare(extOf(b.name)));
+  return el('div', { class: 'rel' }, same.map((x) => x.path === f.path
+    ? el('span', { class: 'btn on' }, extOf(x.name).toUpperCase())
+    : el('a', { class: 'btn', href: viewURL(x.path), 'data-nav': true }, extOf(x.name).toUpperCase())));
+}
+
+function htmlView(f, url) {
+  const frame = el('iframe', { src: url, title: f.name, sandbox: 'allow-scripts allow-forms allow-popups allow-modals' });
+  const page = el('div', { class: 'page' }, frame);
+  const src = el('pre', { class: 'text', hidden: true });
+  let loaded = false;
+  const modes = { Sida: 'page', Mobil: 'mobile', Källa: 'source' };
+  const seg = el('div', { class: 'seg' });
+  const set = (m) => {
+    for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.m === m));
+    page.hidden = m === 'source';
+    page.classList.toggle('mobile', m === 'mobile');
+    src.hidden = m !== 'source';
+    if (m === 'source' && !loaded) {
+      loaded = true;
+      src.textContent = 'Laddar…';
+      fetch(url).then((r) => r.text()).then((t) => { src.textContent = t; });
+    }
+  };
+  for (const [label, m] of Object.entries(modes)) {
+    seg.append(el('button', { class: 'chip', 'data-m': m, onclick: () => set(m) }, label));
+  }
+  set('page');
+  return el('div', { class: 'htmlview' }, el('div', { class: 'htmlbar' }, seg), page, src);
 }
 
 function show(f, body) {
@@ -185,6 +223,9 @@ function show(f, body) {
         .catch((err) => box.replaceChildren(el('div', { class: 'msg' }, 'Kunde inte visa modellen: ' + err.message)));
       return;
     }
+    case 'html':
+      body.append(htmlView(f, url));
+      return;
     case 'pdf':
       body.append(el('iframe', { class: 'pdf', src: url, title: f.name }));
       return;

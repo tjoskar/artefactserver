@@ -42,11 +42,12 @@ func init() {
 		"image": {"png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"},
 		"model": {"stl", "3mf"},
 		"pdf":   {"pdf"},
+		"html":  {"html", "htm"},
 		"video": {"mp4", "webm", "mov"},
 		"audio": {"mp3", "wav", "ogg", "flac", "m4a"},
 		"text": {"txt", "md", "markdown", "json", "yaml", "yml", "toml", "csv", "tsv", "log",
 			"go", "js", "mjs", "ts", "tsx", "jsx", "py", "sh", "bash", "zsh", "rs", "c", "h", "cpp",
-			"hpp", "java", "kt", "rb", "lua", "sql", "html", "htm", "css", "xml", "ini", "conf",
+			"hpp", "java", "kt", "rb", "lua", "sql", "css", "xml", "ini", "conf",
 			"scad", "gcode", "diff", "patch", "env.example"},
 	} {
 		for _, e := range exts {
@@ -145,10 +146,20 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	// Filerna är skrivna av agenter: låt inte HTML/SVG köra skript på den här origin.
+	// Filerna är skrivna av agenter och får aldrig köra kod på visarens origin.
 	// (Inte på PDF: Chromes PDF-visare vägrar rendera i en sandlåda.)
-	if strings.Contains(ct, "html") || strings.Contains(ct, "svg") || strings.Contains(ct, "xml") {
+	switch {
+	case strings.Contains(ct, "html"):
+		// Mockups får köra skript och hämta CDN-resurser, men i en egen, opak origin
+		// (ingen allow-same-origin), så de kan inte läsa något från visaren.
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals")
+	case strings.Contains(ct, "svg") || strings.Contains(ct, "xml"):
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
+	}
+	// En sandlådad HTML-sida har origin "null" och behöver CORS för att ladda
+	// t.ex. sina egna ES-moduler från samma katalog. Bara för "null", aldrig "*".
+	if r.Header.Get("Origin") == "null" {
+		w.Header().Set("Access-Control-Allow-Origin", "null")
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-cache")

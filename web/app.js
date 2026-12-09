@@ -252,17 +252,45 @@ function show(f, body) {
 
 // ---------- Live-uppdatering ----------
 
+// Over plain HTTP/1.1 the browser allows only 6 connections per host, and
+// every open stream holds one. So only visible tabs keep a stream open;
+// otherwise a 7th tab never gets a connection and just spins.
+let es = null;
+
+async function refresh() {
+  await load();
+  if (currentPath() == null) renderList();
+  else render(); // renderView only redraws if the file changed
+}
+
 function connect() {
-  const es = new EventSource('/events');
+  if (es) return;
+  es = new EventSource('/events');
   es.onopen = () => live.classList.add('on');
   es.onerror = () => live.classList.remove('on'); // EventSource reconnects on its own
-  es.addEventListener('change', async () => {
-    await load();
-    if (currentPath() == null) renderList();
-    else render(); // renderView only redraws if the file changed
-  });
+  es.addEventListener('change', refresh);
 }
+
+function disconnect() {
+  if (!es) return;
+  es.close();
+  es = null;
+  live.classList.remove('on');
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    disconnect();
+  } else {
+    connect();
+    refresh(); // catch up on changes missed while hidden
+  }
+});
+window.addEventListener('pagehide', disconnect);
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && !document.hidden) { connect(); refresh(); } // back/forward cache
+});
 
 await load();
 render();
-connect();
+if (!document.hidden) connect();
